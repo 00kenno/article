@@ -1,0 +1,1227 @@
+<!DOCTYPE html>
+<!-- AI Generated --->
+<html lang="ja" class="scroll-smooth">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>RP2040 PIO ICS変換基板エミュレーション技術資料</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&family=Noto+Sans+JP:wght@400;500;700&display=swap" rel="stylesheet">
+  <script>
+    tailwind.config = {
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['"Inter"', '"Noto Sans JP"', 'sans-serif'],
+            mono: ['"JetBrains Mono"', 'monospace'],
+          },
+          colors: {
+            navy: {
+              900: '#0a192f',
+              800: '#112240',
+              700: '#1d3557',
+              600: '#274c77',
+            },
+            sig: {
+              high: '#0284c7',   // Cyan/Blue: HIGH (1)
+              low: '#ea580c',    // Orange: LOW (0)
+              hiz: '#64748b',    // Slate Gray: Hi-Z (Input)
+            }
+          }
+        }
+      }
+    }
+  </script>
+  <style>
+    /* 技術データシート風：角丸・ドロップシャドウを完全に排除 */
+    *, *::before, *::after {
+      border-radius: 0 !important;
+      box-shadow: none !important;
+    }
+
+    body {
+      background-color: #ffffff;
+      color: #0f172a;
+      -webkit-font-smoothing: antialiased;
+    }
+
+    ::-webkit-scrollbar {
+      width: 6px;
+      height: 6px;
+    }
+    ::-webkit-scrollbar-track {
+      background: #f1f5f9;
+    }
+    ::-webkit-scrollbar-thumb {
+      background: #94a3b8;
+    }
+    ::-webkit-scrollbar-thumb:hover {
+      background: #475569;
+    }
+
+    .sig-line {
+      transition: stroke 0.15s ease, stroke-width 0.15s ease;
+    }
+  </style>
+</head>
+<body class="font-sans text-slate-900 bg-white selection:bg-navy-900 selection:text-white">
+
+  <!-- モバイル用上部固定ナビゲーション -->
+  <header class="lg:hidden sticky top-0 z-50 bg-white border-b border-slate-900">
+    <div class="flex items-center justify-between px-4 py-3">
+      <div>
+        <span class="font-mono text-[10px] uppercase tracking-widest text-slate-500 block">DATASHEET // RP2040-PIO</span>
+        <span class="font-bold text-sm text-navy-900">ICS変換基板エミュレーション</span>
+      </div>
+      <button id="mobile-menu-btn" type="button" class="border border-slate-900 px-3 py-1.5 font-mono text-xs font-semibold hover:bg-navy-900 hover:text-white transition-colors">
+        MENU
+      </button>
+    </div>
+    <nav id="mobile-menu" class="hidden border-t border-slate-300 bg-slate-50">
+      <a href="#overview" class="mobile-nav-link block px-4 py-2.5 text-xs font-mono border-b border-slate-200 hover:bg-navy-900 hover:text-white">01. アーキテクチャ概要</a>
+      <a href="#wiring" class="mobile-nav-link block px-4 py-2.5 text-xs font-mono border-b border-slate-200 hover:bg-navy-900 hover:text-white">02. ピン接続＆シミュレーター</a>
+      <a href="#code" class="mobile-nav-link block px-4 py-2.5 text-xs font-mono border-b border-slate-200 hover:bg-navy-900 hover:text-white">03. プログラム構成例</a>
+      <a href="#reference" class="mobile-nav-link block px-4 py-2.5 text-xs font-mono hover:bg-navy-900 hover:text-white">04. PIO＆SM クイックリファレンス</a>
+    </nav>
+  </header>
+
+  <div class="flex min-h-screen">
+    <!-- デスクトップ用左固定サイドバー -->
+    <aside class="hidden lg:flex lg:flex-col lg:w-72 lg:fixed lg:inset-y-0 border-r border-slate-900 bg-slate-50 z-40">
+      <div class="p-6 border-b border-slate-900 bg-navy-900 text-white">
+        <div class="font-mono text-[11px] tracking-widest text-sky-300 mb-1">TECHNICAL DATASHEET</div>
+        <h1 class="text-lg font-bold leading-snug tracking-tight">RP2040 PIO<br>ICS変換基板エミュレーション</h1>
+        <div class="mt-4 pt-3 border-t border-navy-700 grid grid-cols-2 gap-2 font-mono text-[10px] text-slate-300">
+          <div>TARGET: No.03121</div>
+          <div>CORE: arduino-pico</div>
+          <div>PINOUT: 7-PIN / 8-PIN</div>
+          <div>MAX: 1.25 Mbps</div>
+        </div>
+      </div>
+
+      <nav class="flex-1 overflow-y-auto py-4">
+        <div class="px-6 pb-2 font-mono text-[10px] font-bold uppercase tracking-widest text-slate-500">Contents</div>
+        <ul class="space-y-0.5">
+          <li>
+            <a href="#overview" class="flex items-center px-6 py-2.5 text-sm font-medium border-l-4 border-transparent hover:bg-slate-200 hover:border-navy-900 transition-colors">
+              <span class="font-mono text-xs text-slate-500 mr-3">01</span>
+              <span>アーキテクチャ概要</span>
+            </a>
+          </li>
+          <li>
+            <a href="#wiring" class="flex items-center px-6 py-2.5 text-sm font-medium border-l-4 border-transparent hover:bg-slate-200 hover:border-navy-900 transition-colors">
+              <span class="font-mono text-xs text-slate-500 mr-3">02</span>
+              <span>ピン接続＆シミュレーター</span>
+            </a>
+          </li>
+          <li>
+            <a href="#code" class="flex items-center px-6 py-2.5 text-sm font-medium border-l-4 border-transparent hover:bg-slate-200 hover:border-navy-900 transition-colors">
+              <span class="font-mono text-xs text-slate-500 mr-3">03</span>
+              <span>プログラム構成例</span>
+            </a>
+          </li>
+          <li>
+            <a href="#reference" class="flex items-center px-6 py-2.5 text-sm font-medium border-l-4 border-transparent hover:bg-slate-200 hover:border-navy-900 transition-colors">
+              <span class="font-mono text-xs text-slate-500 mr-3">04</span>
+              <span>PIO＆SMリファレンス</span>
+            </a>
+          </li>
+        </ul>
+      </nav>
+
+      <div class="p-5 border-t border-slate-300 bg-white font-mono text-[11px] text-slate-600">
+        <div class="font-bold text-sig-low mb-1">VOLTAGE WARNING</div>
+        RP2040 GPIOは 3.3V専用（5V非トレラント）です。ICS信号線には必ずレベルシフタまたは保護回路を挿入してください。
+      </div>
+    </aside>
+
+    <!-- メインコンテンツ -->
+    <main class="flex-1 lg:pl-72 w-full max-w-full overflow-x-hidden">
+      <div class="max-w-5xl mx-auto px-4 sm:px-8 py-8 sm:py-12 space-y-16">
+
+        <!-- =========================================================
+             SECTION 01: アーキテクチャ概要
+        ========================================================= -->
+        <section id="overview" class="scroll-mt-20">
+          <div class="border-b-2 border-slate-900 pb-4 mb-6">
+            <div class="font-mono text-xs font-bold tracking-widest text-navy-600 mb-1">SECTION 01 // ARCHITECTURE OVERVIEW</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">01. アーキテクチャ概要</h2>
+          </div>
+
+          <p class="text-sm sm:text-base text-slate-700 leading-relaxed mb-6">
+            近藤科学の <strong>ICS変換基板（No.03121）</strong> は、マイコンのUART（TX / RX）とサーボの単線半二重信号線を仲介するため、内部に<strong>「送信用」と「受信用」の2基のトライステートバッファ</strong>を搭載しています。本設計ではこのハードウェア構造をそのままRP2040のPIOへ置き換え、<strong>SM0（送信・Hi-Z制御）</strong>と<strong>SM1（受信・エコー遮断）</strong>の2基のステートマシンを1対1で対応させます。
+          </p>
+
+          <!-- 2基のSM対応カード -->
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4 mb-8">
+            <div class="border border-slate-900 p-5 bg-white">
+              <div class="font-mono text-xs font-bold text-navy-700 mb-2">BUFFER 01 // SM0 (ics_tx_driver)</div>
+              <h3 class="text-base font-bold mb-2">送信用トライステートバッファ</h3>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <code class="font-mono">EN = 1</code>（送信時）のみ出力ピンをOUTPUTにして <code class="font-mono">TX</code> の波形を送り出します。<code class="font-mono">EN = 0</code>（受信時）は即座にハイインピーダンス（入力）へ切り替え、サーボからの返信を妨げないようバスを解放します。
+              </p>
+            </div>
+            <div class="border border-slate-900 p-5 bg-white">
+              <div class="font-mono text-xs font-bold text-navy-700 mb-2">BUFFER 02 // SM1 (ics_rx_driver)</div>
+              <h3 class="text-base font-bold mb-2">受信用 ＆ エコー遮断バッファ</h3>
+              <p class="text-xs sm:text-sm text-slate-600 leading-relaxed">
+                <code class="font-mono">EN = 0</code>（受信時）にICS信号線の波形をそのままマイコンの <code class="font-mono">RX</code> へ通します。<code class="font-mono">EN = 1</code>（送信時）は自己受信を防ぐため <code class="font-mono">RX</code> を <code class="font-mono">HIGH</code>（UARTアイドル状態）に固定します。
+              </p>
+            </div>
+          </div>
+
+          <!-- 7ピン構成 vs 8ピン構成 比較表 -->
+          <div class="mb-8 overflow-x-auto">
+            <div class="font-mono text-xs font-bold text-slate-900 uppercase mb-2">TABLE 1.1 : 7ピン構成（共有） vs 8ピン構成（物理分離）の比較</div>
+            <table class="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-navy-900 text-white text-left font-mono">
+                  <th class="border border-slate-900 px-3 py-2.5 w-1/5">項目</th>
+                  <th class="border border-slate-900 px-3 py-2.5 w-2/5">7ピン構成（GPIO 9 共有）</th>
+                  <th class="border border-slate-900 px-3 py-2.5 w-2/5 bg-navy-700">8ピン構成（GPIO 9 / 10 物理分離）</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-semibold">ICS側ピン割り当て</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono text-xs">
+                    SM0出力 / SM1入力 ともに <strong>GPIO 9</strong>
+                  </td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono text-xs bg-sky-50/40">
+                    SM0出力: <strong>GPIO 9</strong> / SM1入力: <strong>GPIO 10</strong><br>
+                    （外部で1本のICS信号線へ合流）
+                  </td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-semibold">ハードウェア動作・競合</td>
+                  <td class="border border-slate-300 px-3 py-2 text-slate-700">
+                    RP2040のI/Oパッド内部は<strong>出力ドライバと入力バッファが別系統</strong>のため、SM0が出力しSM1が読むだけではハードウェア競合は起きない。
+                  </td>
+                  <td class="border border-slate-300 px-3 py-2 text-slate-900 bg-sky-50/40">
+                    コード上で<strong>SM間のピン所有権が100%独立</strong>。実物の2基のトライステートバッファ回路図と完全に一致する。
+                  </td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-semibold">メリット</td>
+                  <td class="border border-slate-300 px-3 py-2 text-slate-700">
+                    外部の合流配線が不要で、ピン消費・配線が1本少ない。
+                  </td>
+                  <td class="border border-slate-300 px-3 py-2 text-slate-900 bg-sky-50/40">
+                    同一ピンへの入出力指定がなく直感的で、デバッグ・保守性が高い。
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- ICS仕様 & 3.3V/5V警告 -->
+          <div class="grid grid-cols-1 md:grid-cols-12 gap-4">
+            <div class="md:col-span-7 border border-slate-900 p-4 bg-slate-50">
+              <div class="font-mono text-xs font-bold text-slate-900 mb-3 border-b border-slate-300 pb-1.5">ICS 3.5 / 3.6 通信仕様</div>
+              <dl class="grid grid-cols-2 gap-y-2 gap-x-4 text-xs">
+                <dt class="font-mono text-slate-500">物理層</dt>
+                <dd class="font-semibold">単線半二重シリアル（アイドル時 HIGH）</dd>
+                <dt class="font-mono text-slate-500">フレーム形式</dt>
+                <dd class="font-semibold font-mono">8E1 (8bit / 偶数パリティ / Stop 1bit)</dd>
+                <dt class="font-mono text-slate-500">対応ボーレート</dt>
+                <dd class="font-semibold font-mono">115,200 / 625,000 / 1,250,000 bps</dd>
+                <dt class="font-mono text-slate-500">PIO追従性能</dt>
+                <dd class="font-semibold">125MHz (8ns/命令) で 1.25Mbps (800ns/bit) に十分追従</dd>
+              </dl>
+            </div>
+
+            <div class="md:col-span-5 border-2 border-sig-low bg-orange-50 p-4">
+              <div class="flex items-center gap-2 font-mono text-xs font-bold text-sig-low mb-2">
+                <span class="inline-block bg-sig-low text-white px-1.5 py-0.5">CRITICAL</span>
+                <span>3.3V / 5V 電圧レベル保護必須</span>
+              </div>
+              <p class="text-xs text-slate-800 leading-relaxed">
+                ICSサーボの信号線は <strong>5V TTLレベル</strong> ですが、RP2040のGPIOは <strong>3.3V専用（5V非トレラント）</strong> です。ICS信号線とサーボの間には、必ず <strong>3.3V↔5V双方向レベルシフタ</strong>（BSS138等）または保護抵抗＋3.3Vクランプ回路を挿入してください。
+              </p>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 02: ピン接続＆インタラクティブ信号シミュレーター
+        ========================================================= -->
+        <section id="wiring" class="scroll-mt-20">
+          <div class="border-b-2 border-slate-900 pb-4 mb-6">
+            <div class="font-mono text-xs font-bold tracking-widest text-navy-600 mb-1">SECTION 02 // PINOUT &amp; INTERACTIVE SIMULATOR</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">02. ピン接続＆インタラクティブ信号シミュレーター</h2>
+          </div>
+
+          <!-- 7ピン / 8ピン 構成切り替えトグル -->
+          <div class="mb-6 border border-slate-900 bg-slate-100 p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+            <div>
+              <div class="font-mono text-[10px] font-bold uppercase tracking-widest text-slate-500">SELECT PINOUT MODE</div>
+              <div class="text-xs sm:text-sm font-bold text-slate-900">ピン接続表とSVGブロック図の構成を切り替え</div>
+            </div>
+            <div class="grid grid-cols-2 gap-1 sm:w-auto">
+              <button id="mode-btn-7pin" type="button" onclick="setPinMode('7pin')" class="px-4 py-2 font-mono text-xs font-bold border border-slate-900 bg-navy-900 text-white transition-colors">
+                7ピン構成 (GPIO 9 共有)
+              </button>
+              <button id="mode-btn-8pin" type="button" onclick="setPinMode('8pin')" class="px-4 py-2 font-mono text-xs font-bold border border-slate-900 bg-white text-slate-700 hover:bg-slate-200 transition-colors">
+                8ピン構成 (GPIO 9/10 分離)
+              </button>
+            </div>
+          </div>
+
+          <!-- ピン接続表（構成に応じて動的切替） -->
+          <div class="mb-8 overflow-x-auto">
+            <div id="pin-table-title" class="font-mono text-xs font-bold text-slate-900 uppercase mb-2">TABLE 2.1 : 7ピン接続マトリクス（GPIO 9 共有）</div>
+            <table class="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-navy-900 text-white text-left font-mono">
+                  <th class="border border-slate-900 px-3 py-2">ブロック</th>
+                  <th class="border border-slate-900 px-3 py-2">信号名</th>
+                  <th class="border border-slate-900 px-3 py-2">GPIO</th>
+                  <th class="border border-slate-900 px-3 py-2">接続先</th>
+                  <th class="border border-slate-900 px-3 py-2">役割・PIO割り当て</th>
+                </tr>
+              </thead>
+              <tbody>
+                <!-- 共通: KRSライブラリ側 -->
+                <tr class="bg-white">
+                  <td rowspan="3" class="border border-slate-300 px-3 py-2 font-mono font-bold bg-slate-50 align-top">KRSライブラリ側<br><span class="text-[11px] font-normal text-slate-500">(Serial1 + EN)</span></td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">KRS_TX</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">GPIO 2</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">→ GPIO 6 (PIO_TX)</td>
+                  <td class="border border-slate-300 px-3 py-2">HardwareSerial1 送信出力</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">KRS_RX</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">GPIO 3</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">← GPIO 7 (PIO_RX)</td>
+                  <td class="border border-slate-300 px-3 py-2">HardwareSerial1 受信入力</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">KRS_EN</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">GPIO 4</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">→ GPIO 8 (PIO_EN)</td>
+                  <td class="border border-slate-300 px-3 py-2">方向制御（1:送信 / 0:受信）</td>
+                </tr>
+                <!-- 共通: PIO側 TX/RX/EN -->
+                <tr class="bg-sky-50/30">
+                  <td id="pio-group-cell" rowspan="4" class="border border-slate-300 px-3 py-2 font-mono font-bold bg-slate-100 align-top">PIO側<br><span class="text-[11px] font-normal text-slate-500">(PIO0: SM0 &amp; SM1)</span></td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">PIO_TX</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">GPIO 6</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">← GPIO 2 (KRS_TX)</td>
+                  <td class="border border-slate-300 px-3 py-2">SM0 <code class="font-mono text-xs bg-white border border-slate-300 px-1">in_pins</code></td>
+                </tr>
+                <tr class="bg-sky-50/30">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">PIO_RX</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">GPIO 7</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">→ GPIO 3 (KRS_RX)</td>
+                  <td class="border border-slate-300 px-3 py-2">SM1 <code class="font-mono text-xs bg-white border border-slate-300 px-1">out_pins</code></td>
+                </tr>
+                <tr class="bg-sky-50/30">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">PIO_EN</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">GPIO 8</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">← GPIO 4 (KRS_EN)</td>
+                  <td class="border border-slate-300 px-3 py-2">SM0 &amp; SM1 共通 <code class="font-mono text-xs bg-white border border-slate-300 px-1">jmp_pin</code></td>
+                </tr>
+                <!-- 7ピン専用行 -->
+                <tr id="row-7pin-sig" class="bg-orange-50/60">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">PIO_ICS_SIG</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-sig-low">GPIO 9</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">↔ レベルシフタ ↔ サーボ</td>
+                  <td class="border border-slate-300 px-3 py-2">SM0 <code class="font-mono text-xs bg-white border border-slate-300 px-1">set_pins</code>（出力/Hi-Z） &amp; SM1 <code class="font-mono text-xs bg-white border border-slate-300 px-1">in_pins</code>（入力）</td>
+                </tr>
+                <!-- 8ピン専用行 (2行) -->
+                <tr id="row-8pin-out" class="hidden bg-orange-50/60">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">PIO_ICS_OUT</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-sig-low">GPIO 9</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">→ 外部合流ノード ↔ サーボ</td>
+                  <td class="border border-slate-300 px-3 py-2">SM0専用 <code class="font-mono text-xs bg-white border border-slate-300 px-1">set_pins</code>（出力 / Hi-Z）</td>
+                </tr>
+                <tr id="row-8pin-in" class="hidden bg-orange-50/60">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold">PIO_ICS_IN</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-sig-low">GPIO 10</td>
+                  <td class="border border-slate-300 px-3 py-2 font-mono">← 外部合流ノード ↔ サーボ</td>
+                  <td class="border border-slate-300 px-3 py-2">SM1専用 <code class="font-mono text-xs bg-white border border-slate-300 px-1">in_pins</code>（入力専用・<code class="font-mono text-xs">pio_gpio_init</code> 不要）</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- インタラクティブ・シミュレーター本体 -->
+          <div class="border-2 border-slate-900 bg-white">
+            <!-- 操作パネル -->
+            <div class="bg-slate-100 border-b border-slate-900 p-4">
+              <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 mb-4">
+                <div>
+                  <span class="font-mono text-[10px] font-bold uppercase tracking-widest text-navy-600 block">INTERACTIVE LOGIC SIMULATOR</span>
+                  <h3 class="text-base font-bold text-slate-900">信号状態・ステートマシン動作シミュレーター</h3>
+                </div>
+                <div class="flex items-center gap-3 font-mono text-[11px]">
+                  <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 bg-sig-high"></span>HIGH (1)</span>
+                  <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 bg-sig-low"></span>LOW (0)</span>
+                  <span class="flex items-center gap-1"><span class="inline-block w-3 h-3 border border-dashed border-sig-hiz bg-slate-200"></span>Hi-Z (入力)</span>
+                </div>
+              </div>
+
+              <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div class="border border-slate-900 bg-white p-3">
+                  <div class="font-mono text-[11px] font-bold text-slate-600 mb-2">1. KRS_EN (GPIO 4 → 8)</div>
+                  <div class="grid grid-cols-2 gap-1">
+                    <button id="btn-en-1" type="button" onclick="setSimState('en', 1)" class="py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors">1 : 送信 (TX)</button>
+                    <button id="btn-en-0" type="button" onclick="setSimState('en', 0)" class="py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors">0 : 受信 (RX)</button>
+                  </div>
+                </div>
+
+                <div class="border border-slate-900 bg-white p-3">
+                  <div class="font-mono text-[11px] font-bold text-slate-600 mb-2">2. KRS_TX (GPIO 2 → 6)</div>
+                  <div class="grid grid-cols-2 gap-1">
+                    <button id="btn-tx-1" type="button" onclick="setSimState('tx', 1)" class="py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors">1 : HIGH</button>
+                    <button id="btn-tx-0" type="button" onclick="setSimState('tx', 0)" class="py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors">0 : LOW</button>
+                  </div>
+                </div>
+
+                <div class="border border-slate-900 bg-white p-3">
+                  <div class="flex items-center justify-between mb-2">
+                    <span class="font-mono text-[11px] font-bold text-slate-600">3. サーボ返信信号</span>
+                    <span id="servo-input-hint" class="font-mono text-[10px] px-1 border border-slate-300 text-slate-500">RX時有効</span>
+                  </div>
+                  <div class="grid grid-cols-2 gap-1">
+                    <button id="btn-srv-1" type="button" onclick="setSimState('servo', 1)" class="py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors">1 : HIGH</button>
+                    <button id="btn-srv-0" type="button" onclick="setSimState('servo', 0)" class="py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors">0 : LOW</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- SVG ブロック図（7ピン / 8ピン両対応） -->
+            <div class="p-4 bg-white overflow-x-auto">
+              <svg id="sim-svg" viewBox="0 0 960 360" class="w-full min-w-[700px] h-auto block font-mono" xmlns="http://www.w3.org/2000/svg">
+                <defs>
+                  <pattern id="grid" width="20" height="20" patternUnits="userSpaceOnUse">
+                    <path d="M 20 0 L 0 0 0 20" fill="none" stroke="#f1f5f9" stroke-width="1"/>
+                  </pattern>
+                </defs>
+                <rect width="960" height="360" fill="url(#grid)" />
+
+                <!-- ===== 左ブロック: KRSライブラリ ===== -->
+                <rect x="20" y="30" width="170" height="300" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+                <rect x="20" y="30" width="170" height="34" fill="#0a192f" />
+                <text x="105" y="51" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">KRSライブラリ側</text>
+                <text x="105" y="82" text-anchor="middle" fill="#475569" font-size="10">Serial1 (8E1) + EN</text>
+
+                <!-- GPIO 2 -->
+                <rect x="33" y="105" width="144" height="36" fill="#f8fafc" stroke="#0f172a" stroke-width="1" />
+                <text x="42" y="121" fill="#0f172a" font-size="11" font-weight="700">GPIO 2</text>
+                <text x="42" y="134" fill="#64748b" font-size="9">KRS_TX (OUT)</text>
+                <rect id="badge-krs-tx" x="130" y="113" width="40" height="20" fill="#0284c7" />
+                <text id="txt-krs-tx" x="150" y="127" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">HIGH</text>
+
+                <!-- GPIO 4 -->
+                <rect x="33" y="170" width="144" height="36" fill="#f8fafc" stroke="#0f172a" stroke-width="1" />
+                <text x="42" y="186" fill="#0f172a" font-size="11" font-weight="700">GPIO 4</text>
+                <text x="42" y="199" fill="#64748b" font-size="9">KRS_EN (OUT)</text>
+                <rect id="badge-krs-en" x="130" y="178" width="40" height="20" fill="#0284c7" />
+                <text id="txt-krs-en" x="150" y="192" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">1:TX</text>
+
+                <!-- GPIO 3 -->
+                <rect x="33" y="255" width="144" height="36" fill="#f8fafc" stroke="#0f172a" stroke-width="1" />
+                <text x="42" y="271" fill="#0f172a" font-size="11" font-weight="700">GPIO 3</text>
+                <text x="42" y="284" fill="#64748b" font-size="9">KRS_RX (IN)</text>
+                <rect id="badge-krs-rx" x="130" y="263" width="40" height="20" fill="#0284c7" />
+                <text id="txt-krs-rx" x="150" y="277" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">HIGH</text>
+
+                <!-- ===== 配線: KRS側 <-> PIO側 ===== -->
+                <line id="wire-tx" x1="190" y1="123" x2="290" y2="123" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                <polygon id="arrow-tx" points="290,123 280,118 280,128" fill="#0284c7" />
+                <text x="240" y="115" text-anchor="middle" fill="#334155" font-size="9" font-weight="600">GPIO2 → GPIO6</text>
+
+                <line id="wire-en" x1="190" y1="188" x2="290" y2="188" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                <polygon id="arrow-en" points="290,188 280,183 280,193" fill="#0284c7" />
+                <text x="240" y="180" text-anchor="middle" fill="#334155" font-size="9" font-weight="600">GPIO4 → GPIO8</text>
+
+                <line id="wire-rx" x1="290" y1="273" x2="190" y2="273" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                <polygon id="arrow-rx" points="190,273 200,268 200,278" fill="#0284c7" />
+                <text x="240" y="265" text-anchor="middle" fill="#334155" font-size="9" font-weight="600">GPIO7 → GPIO3</text>
+
+                <!-- ===== 中央ブロック: RP2040 PIO0 ===== -->
+                <rect x="290" y="30" width="350" height="300" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+                <rect x="290" y="30" width="350" height="34" fill="#1d3557" />
+                <text id="svg-pio-title" x="465" y="51" text-anchor="middle" fill="#ffffff" font-size="12" font-weight="700">RP2040 PIO0 (7ピン構成: GPIO 9 共有)</text>
+
+                <!-- PIO左側ピンラベル -->
+                <text x="298" y="126" fill="#0f172a" font-size="10" font-weight="700">GPIO 6</text>
+                <text x="298" y="191" fill="#0f172a" font-size="10" font-weight="700">GPIO 8</text>
+                <text x="298" y="276" fill="#0f172a" font-size="10" font-weight="700">GPIO 7</text>
+
+                <!-- 内部配線: EN分岐 / TX / RX -->
+                <polyline id="wire-en-sm0" points="343,188 357,188 357,140 370,140" fill="none" stroke="#0284c7" stroke-width="2" class="sig-line" />
+                <polyline id="wire-en-sm1" points="343,188 357,188 357,255 370,255" fill="none" stroke="#0284c7" stroke-width="2" class="sig-line" />
+                <line id="wire-tx-sm0" x1="343" y1="123" x2="370" y2="123" stroke="#0284c7" stroke-width="2" class="sig-line" />
+                <line id="wire-sm1-rx" x1="370" y1="273" x2="343" y2="273" stroke="#0284c7" stroke-width="2" class="sig-line" />
+
+                <!-- SM0 ボックス -->
+                <rect x="370" y="78" width="192" height="92" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5" />
+                <rect x="370" y="78" width="192" height="22" fill="#0f172a" />
+                <text x="466" y="93" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">SM0 : ics_tx_driver</text>
+                <text x="380" y="116" fill="#475569" font-size="9">分岐:</text>
+                <text id="txt-sm0-branch" x="410" y="116" fill="#0284c7" font-size="10" font-weight="700">active_tx (送信駆動)</text>
+                <text x="380" y="136" fill="#475569" font-size="9">方向:</text>
+                <text id="txt-sm0-dir" x="410" y="136" fill="#0f172a" font-size="10" font-weight="700">set pindirs, 1 (OUTPUT)</text>
+                <text x="380" y="156" fill="#475569" font-size="9">出力:</text>
+                <text id="txt-sm0-out" x="410" y="156" fill="#0284c7" font-size="10" font-weight="700">set pins, 1 (HIGH)</text>
+
+                <!-- SM1 ボックス -->
+                <rect x="370" y="218" width="192" height="92" fill="#f8fafc" stroke="#0f172a" stroke-width="1.5" />
+                <rect x="370" y="218" width="192" height="22" fill="#0f172a" />
+                <text x="466" y="233" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">SM1 : ics_rx_driver</text>
+                <text x="380" y="256" fill="#475569" font-size="9">分岐:</text>
+                <text id="txt-sm1-branch" x="410" y="256" fill="#0284c7" font-size="10" font-weight="700">mask_rx (エコー遮断)</text>
+                <text x="380" y="276" fill="#475569" font-size="9">動作:</text>
+                <text id="txt-sm1-act" x="410" y="276" fill="#0f172a" font-size="10" font-weight="700">out pins, 1 (1固定)</text>
+                <text x="380" y="296" fill="#475569" font-size="9">RX値:</text>
+                <text id="txt-sm1-out" x="410" y="296" fill="#0284c7" font-size="10" font-weight="700">HIGH (アイドル保持)</text>
+
+                <!-- ===== 7ピン専用 SVGグループ (GPIO 9 内部共有) ===== -->
+                <g id="svg-group-7pin">
+                  <polyline id="wire-7p-sm0" points="562,124 585,124 585,195 640,195" fill="none" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                  <polyline id="wire-7p-sm1" points="585,195 585,264 562,264" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3" class="sig-line" />
+                  <circle cx="585" cy="195" r="4" fill="#0f172a" />
+                  <text x="634" y="185" text-anchor="end" fill="#0f172a" font-size="10" font-weight="700">GPIO 9</text>
+                  <text x="634" y="210" text-anchor="end" fill="#64748b" font-size="9">ICS_SIG</text>
+                  <line id="wire-7p-bus3v" x1="640" y1="195" x2="720" y2="195" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                  <text x="680" y="185" text-anchor="middle" fill="#475569" font-size="9">3.3V (共有)</text>
+                </g>
+
+                <!-- ===== 8ピン専用 SVGグループ (GPIO 9 出力 / GPIO 10 入力 外部合流) ===== -->
+                <g id="svg-group-8pin" class="hidden">
+                  <!-- SM0 -> GPIO 9 -> 外部合流ノード -->
+                  <line id="wire-8p-sm0-in" x1="562" y1="124" x2="640" y2="124" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                  <text x="634" y="114" text-anchor="end" fill="#0f172a" font-size="10" font-weight="700">GPIO 9</text>
+                  <text x="634" y="138" text-anchor="end" fill="#64748b" font-size="8">ICS_OUT</text>
+                  <polyline id="wire-8p-sm0-ext" points="640,124 680,124 680,195" fill="none" stroke="#0284c7" stroke-width="3" class="sig-line" />
+
+                  <!-- 外部合流ノード -> GPIO 10 -> SM1 -->
+                  <polyline id="wire-8p-sm1-ext" points="680,195 680,264 640,264" fill="none" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3" class="sig-line" />
+                  <line id="wire-8p-sm1-in" x1="640" y1="264" x2="562" y2="264" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3" class="sig-line" />
+                  <text x="634" y="254" text-anchor="end" fill="#0f172a" font-size="10" font-weight="700">GPIO 10</text>
+                  <text x="634" y="278" text-anchor="end" fill="#64748b" font-size="8">ICS_IN</text>
+
+                  <!-- 外部合流ノード -->
+                  <circle cx="680" cy="195" r="5" fill="#0f172a" />
+                  <text x="680" y="108" text-anchor="middle" fill="#0f172a" font-size="8" font-weight="700">外部合流</text>
+                  <line id="wire-8p-bus3v" x1="680" y1="195" x2="720" y2="195" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                  <text x="700" y="185" text-anchor="middle" fill="#475569" font-size="9">3.3V</text>
+                </g>
+
+                <!-- ===== レベルシフタ ===== -->
+                <rect x="720" y="145" width="75" height="100" fill="#fff7ed" stroke="#ea580c" stroke-width="2" />
+                <text x="757" y="176" text-anchor="middle" fill="#9a3412" font-size="10" font-weight="700">レベル</text>
+                <text x="757" y="191" text-anchor="middle" fill="#9a3412" font-size="10" font-weight="700">シフタ</text>
+                <text x="757" y="212" text-anchor="middle" fill="#c2410c" font-size="9">3.3V ↔ 5V</text>
+                <text x="757" y="226" text-anchor="middle" fill="#c2410c" font-size="8">保護回路</text>
+
+                <!-- ===== 配線: レベルシフタ <-> ICSサーボ ===== -->
+                <line id="wire-bus-5v" x1="795" y1="195" x2="840" y2="195" stroke="#0284c7" stroke-width="3" class="sig-line" />
+                <text x="817" y="185" text-anchor="middle" fill="#475569" font-size="9">5V</text>
+
+                <!-- ===== 右ブロック: ICSサーボ ===== -->
+                <rect x="840" y="135" width="100" height="120" fill="#ffffff" stroke="#0f172a" stroke-width="2" />
+                <rect x="840" y="135" width="100" height="28" fill="#0a192f" />
+                <text x="890" y="153" text-anchor="middle" fill="#ffffff" font-size="11" font-weight="700">ICSサーボ</text>
+                <text x="890" y="182" text-anchor="middle" fill="#475569" font-size="9">半二重単線</text>
+                <rect id="badge-servo-bus" x="855" y="195" width="70" height="24" fill="#0284c7" />
+                <text id="txt-servo-bus" x="890" y="211" text-anchor="middle" fill="#ffffff" font-size="10" font-weight="700">RX: HIGH</text>
+                <text id="txt-servo-mode" x="890" y="240" text-anchor="middle" fill="#64748b" font-size="9">ホストから受信中</text>
+              </svg>
+            </div>
+
+            <!-- リアルタイムステータスバー -->
+            <div class="grid grid-cols-2 md:grid-cols-4 border-t border-slate-900 bg-slate-50 font-mono text-xs">
+              <div class="p-3 border-r border-b md:border-b-0 border-slate-300">
+                <div class="text-[10px] text-slate-500">BUS MODE</div>
+                <div id="stat-mode" class="font-bold text-navy-900 mt-0.5">TX (ホスト送信モード)</div>
+              </div>
+              <div class="p-3 md:border-r border-b md:border-b-0 border-slate-300">
+                <div id="stat-dir-label" class="text-[10px] text-slate-500">GPIO 9 (ICS_SIG) 方向</div>
+                <div id="stat-dir" class="font-bold text-sig-high mt-0.5">OUTPUT (SM0駆動)</div>
+              </div>
+              <div class="p-3 border-r border-slate-300">
+                <div class="text-[10px] text-slate-500">ICS バスレベル</div>
+                <div id="stat-bus" class="font-bold text-sig-high mt-0.5">HIGH (1)</div>
+              </div>
+              <div class="p-3">
+                <div class="text-[10px] text-slate-500">KRS_RX (GPIO 3) 状態</div>
+                <div id="stat-rx" class="font-bold text-sig-high mt-0.5">HIGH (エコー遮断)</div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 03: プログラム構成例
+        ========================================================= -->
+        <section id="code" class="scroll-mt-20">
+          <div class="border-b-2 border-slate-900 pb-4 mb-6">
+            <div class="font-mono text-xs font-bold tracking-widest text-navy-600 mb-1">SECTION 03 // SOURCE CODE IMPLEMENTATION</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">03. プログラム構成例</h2>
+          </div>
+
+          <p class="text-sm text-slate-700 mb-4">
+            <code class="font-mono bg-slate-100 border border-slate-300 px-1 text-xs">ics_simple.pio</code> は <strong>7ピン構成・8ピン構成の両方で完全に共通</strong> です。Arduino IDE（<code class="font-mono text-xs">arduino-pico</code> コア）でスケッチと同じフォルダに配置すると自動コンパイルされます。
+          </p>
+
+          <!-- コードタブコンテナ -->
+          <div class="border border-slate-900 bg-white">
+            <div class="flex flex-wrap items-center justify-between border-b border-slate-900 bg-slate-100">
+              <div class="flex flex-wrap">
+                <button id="tab-btn-pio" type="button" onclick="switchCodeTab('pio')" class="px-4 py-3 font-mono text-xs font-bold border-r border-slate-900 bg-navy-900 text-white transition-colors">
+                  ics_simple.pio (共通)
+                </button>
+                <button id="tab-btn-7pin" type="button" onclick="switchCodeTab('7pin')" class="px-4 py-3 font-mono text-xs font-bold border-r border-slate-900 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">
+                  ics_emu_7pin.ino
+                </button>
+                <button id="tab-btn-8pin" type="button" onclick="switchCodeTab('8pin')" class="px-4 py-3 font-mono text-xs font-bold border-r border-slate-900 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors">
+                  ics_emu_8pin.ino
+                </button>
+              </div>
+              <button id="copy-code-btn" type="button" onclick="copyActiveCode()" class="px-4 py-2 m-1.5 font-mono text-xs font-bold border border-slate-900 bg-white hover:bg-navy-900 hover:text-white transition-colors">
+                COPY CODE
+              </button>
+            </div>
+
+            <!-- タブ1: ics_simple.pio -->
+            <div id="tab-panel-pio">
+              <div class="bg-[#0f172a] text-slate-100 p-4 sm:p-6 overflow-x-auto font-mono text-xs sm:text-[13px] leading-relaxed">
+<pre id="raw-code-pio"><code>; =========================================================
+; ics_simple.pio (7ピン構成 / 8ピン構成 共通)
+; 2基のステートマシンで ICS変換基板の2バッファを再現
+; =========================================================
+
+; --- SM0: ENに応じて ICS出力ピンの方向切替と TX 出力を担当 ---
+.program ics_tx_driver
+; set pins : [0] = GPIO 9 (7ピン時: ICS_SIG / 8ピン時: ICS_OUT)
+; in  pins : [0] = GPIO 6 (PIO_TX)
+; jmp_pin  : GPIO 8 (PIO_EN: 1=送信, 0=受信)
+
+.wrap_target
+    jmp pin, active_tx      ; EN == 1 なら送信駆動へ
+    set pindirs, 0          ; EN == 0 なら出力ピンを入力(Hi-Z)にしてバス解放
+    jmp .wrap               ; 先頭へ戻る
+
+active_tx:
+    set pindirs, 1          ; 出力ピンをOUTPUTにする
+    in pins, 1              ; PIO_TX を1bit読む
+    mov x, isr              ; 読んだ値を X レジスタに退避
+    jmp !x, drive_0         ; TX == 0 なら Low 出力へ
+    set pins, 1             ; HIGH 出力
+    jmp .wrap
+drive_0:
+    set pins, 0             ; LOW 出力
+    jmp .wrap
+.wrap
+
+
+; --- SM1: EN==1 なら RX=1 固定、EN==0 なら ICS入力を RX へコピー ---
+.program ics_rx_driver
+; out pins : [0] = GPIO 7 (PIO_RX)
+; in  pins : [0] = GPIO 9 (7ピン時: ICS_SIG) または GPIO 10 (8ピン時: ICS_IN)
+; jmp_pin  : GPIO 8 (PIO_EN: 1=送信, 0=受信)
+
+.wrap_target
+    jmp pin, mask_rx        ; EN == 1 なら RX を High 固定（エコー遮断）
+    in pins, 1              ; EN == 0 なら ICS入力ピンを1bit読む
+    mov osr, isr            ; OSR へ移す
+    out pins, 1             ; PIO_RX にサーボ信号をそのまま出力
+    jmp .wrap
+
+mask_rx:
+    mov osr, !null          ; 全ビット1 (0xFFFFFFFF) を OSR へ
+    out pins, 1             ; PIO_RX = 1 (UARTアイドル状態に固定)
+    jmp .wrap
+.wrap</code></pre>
+              </div>
+            </div>
+
+            <!-- タブ2: ics_emu_7pin.ino -->
+            <div id="tab-panel-7pin" class="hidden">
+              <div class="bg-[#0f172a] text-slate-100 p-4 sm:p-6 overflow-x-auto font-mono text-xs sm:text-[13px] leading-relaxed">
+<pre id="raw-code-7pin"><code>// =========================================================
+// ics_emu_7pin.ino : 7ピン構成（GPIO 9 を SM0/SM1 で共有）
+// =========================================================
+#include &lt;Arduino.h&gt;
+#include "hardware/pio.h"
+#include "ics_simple.pio.h"
+
+// KRSライブラリ側 (Serial1 + EN)
+constexpr uint PIN_KRS_TX = 2;
+constexpr uint PIN_KRS_RX = 3;
+constexpr uint PIN_KRS_EN = 4;
+
+// PIO側 (KRS側と1対1で配線)
+constexpr uint PIN_PIO_TX      = 6;  // GPIO 2 (KRS_TX) と接続
+constexpr uint PIN_PIO_RX      = 7;  // GPIO 3 (KRS_RX) と接続
+constexpr uint PIN_PIO_EN      = 8;  // GPIO 4 (KRS_EN) と接続
+constexpr uint PIN_PIO_ICS_SIG = 9;  // 3.3V/5Vレベルシフタ経由でICSサーボへ
+
+PIO  ics_pio = pio0;
+uint sm_tx   = 0;
+uint sm_rx   = 1;
+
+void setupIcsPio7Pin() {
+  pinMode(PIN_PIO_TX, INPUT);
+  pinMode(PIN_PIO_EN, INPUT);
+
+  // --- SM0: 送信駆動 &amp; Hi-Z制御 ---
+  sm_tx = pio_claim_unused_sm(ics_pio, true);
+  uint off_tx = pio_add_program(ics_pio, &amp;ics_tx_driver_program);
+  pio_sm_config c_tx = ics_tx_driver_program_get_default_config(off_tx);
+
+  sm_config_set_set_pins(&amp;c_tx, PIN_PIO_ICS_SIG, 1);
+  sm_config_set_in_pins(&amp;c_tx, PIN_PIO_TX);
+  sm_config_set_jmp_pin(&amp;c_tx, PIN_PIO_EN);
+  sm_config_set_in_shift(&amp;c_tx, true, false, 32);
+  sm_config_set_clkdiv(&amp;c_tx, 1.0f);
+
+  pio_gpio_init(ics_pio, PIN_PIO_ICS_SIG);
+  pio_sm_set_consecutive_pindirs(ics_pio, sm_tx, PIN_PIO_ICS_SIG, 1, false); // 初期はHi-Z
+  pio_sm_init(ics_pio, sm_tx, off_tx, &amp;c_tx);
+  pio_sm_set_enabled(ics_pio, sm_tx, true);
+
+  // --- SM1: 受信パススルー &amp; 送信中エコー遮断 ---
+  // ※ GPIO 9 を入力として読むだけなので、SM0の出力ドライバとは競合しない
+  sm_rx = pio_claim_unused_sm(ics_pio, true);
+  uint off_rx = pio_add_program(ics_pio, &amp;ics_rx_driver_program);
+  pio_sm_config c_rx = ics_rx_driver_program_get_default_config(off_rx);
+
+  sm_config_set_out_pins(&amp;c_rx, PIN_PIO_RX, 1);
+  sm_config_set_in_pins(&amp;c_rx, PIN_PIO_ICS_SIG);
+  sm_config_set_jmp_pin(&amp;c_rx, PIN_PIO_EN);
+  sm_config_set_out_shift(&amp;c_rx, true, false, 32);
+  sm_config_set_in_shift(&amp;c_rx, true, false, 32);
+  sm_config_set_clkdiv(&amp;c_rx, 1.0f);
+
+  pio_gpio_init(ics_pio, PIN_PIO_RX);
+  pio_sm_set_consecutive_pindirs(ics_pio, sm_rx, PIN_PIO_RX, 1, true);
+  pio_sm_init(ics_pio, sm_rx, off_rx, &amp;c_rx);
+  pio_sm_set_enabled(ics_pio, sm_rx, true);
+}
+
+void setup() {
+  pinMode(PIN_KRS_EN, OUTPUT);
+  digitalWrite(PIN_KRS_EN, LOW);
+
+  Serial1.setTX(PIN_KRS_TX);
+  Serial1.setRX(PIN_KRS_RX);
+  Serial1.begin(1250000, SERIAL_8E1); // 偶数パリティ (8E1)
+
+  setupIcsPio7Pin();
+}
+
+void loop() {
+  // KRSライブラリの送受信処理を記述
+}</code></pre>
+              </div>
+            </div>
+
+            <!-- タブ3: ics_emu_8pin.ino -->
+            <div id="tab-panel-8pin" class="hidden">
+              <div class="bg-[#0f172a] text-slate-100 p-4 sm:p-6 overflow-x-auto font-mono text-xs sm:text-[13px] leading-relaxed">
+<pre id="raw-code-8pin"><code>// =========================================================
+// ics_emu_8pin.ino : 8ピン構成（GPIO 9 出力 / GPIO 10 入力 物理分離）
+// =========================================================
+#include &lt;Arduino.h&gt;
+#include "hardware/pio.h"
+#include "ics_simple.pio.h"
+
+// KRSライブラリ側 (Serial1 + EN)
+constexpr uint PIN_KRS_TX = 2;
+constexpr uint PIN_KRS_RX = 3;
+constexpr uint PIN_KRS_EN = 4;
+
+// PIO側 (KRS側と1対1で配線)
+constexpr uint PIN_PIO_TX      = 6;   // GPIO 2 (KRS_TX) と接続
+constexpr uint PIN_PIO_RX      = 7;   // GPIO 3 (KRS_RX) と接続
+constexpr uint PIN_PIO_EN      = 8;   // GPIO 4 (KRS_EN) と接続
+constexpr uint PIN_PIO_ICS_OUT = 9;   // SM0専用: 出力 / Hi-Z（外部でGPIO 10と合流）
+constexpr uint PIN_PIO_ICS_IN  = 10;  // SM1専用: 入力専用（外部でGPIO 9と合流）
+
+PIO  ics_pio = pio0;
+uint sm_tx   = 0;
+uint sm_rx   = 1;
+
+void setupIcsPio8Pin() {
+  pinMode(PIN_PIO_TX, INPUT);
+  pinMode(PIN_PIO_EN, INPUT);
+  // PIN_PIO_ICS_IN は入力専用のため pinMode(..., INPUT) のみでOK
+  // （PIOから出力しないピンには pio_gpio_init は不要）
+  pinMode(PIN_PIO_ICS_IN, INPUT);
+
+  // --- SM0: 送信駆動 &amp; Hi-Z制御 (GPIO 9 専用) ---
+  sm_tx = pio_claim_unused_sm(ics_pio, true);
+  uint off_tx = pio_add_program(ics_pio, &amp;ics_tx_driver_program);
+  pio_sm_config c_tx = ics_tx_driver_program_get_default_config(off_tx);
+
+  sm_config_set_set_pins(&amp;c_tx, PIN_PIO_ICS_OUT, 1);
+  sm_config_set_in_pins(&amp;c_tx, PIN_PIO_TX);
+  sm_config_set_jmp_pin(&amp;c_tx, PIN_PIO_EN);
+  sm_config_set_in_shift(&amp;c_tx, true, false, 32);
+  sm_config_set_clkdiv(&amp;c_tx, 1.0f);
+
+  pio_gpio_init(ics_pio, PIN_PIO_ICS_OUT);
+  pio_sm_set_consecutive_pindirs(ics_pio, sm_tx, PIN_PIO_ICS_OUT, 1, false); // 初期はHi-Z
+  pio_sm_init(ics_pio, sm_tx, off_tx, &amp;c_tx);
+  pio_sm_set_enabled(ics_pio, sm_tx, true);
+
+  // --- SM1: 受信パススルー &amp; 送信中エコー遮断 (GPIO 10 専用) ---
+  sm_rx = pio_claim_unused_sm(ics_pio, true);
+  uint off_rx = pio_add_program(ics_pio, &amp;ics_rx_driver_program);
+  pio_sm_config c_rx = ics_rx_driver_program_get_default_config(off_rx);
+
+  sm_config_set_out_pins(&amp;c_rx, PIN_PIO_RX, 1);
+  sm_config_set_in_pins(&amp;c_rx, PIN_PIO_ICS_IN); // GPIO 10 から入力
+  sm_config_set_jmp_pin(&amp;c_rx, PIN_PIO_EN);
+  sm_config_set_out_shift(&amp;c_rx, true, false, 32);
+  sm_config_set_in_shift(&amp;c_rx, true, false, 32);
+  sm_config_set_clkdiv(&amp;c_rx, 1.0f);
+
+  pio_gpio_init(ics_pio, PIN_PIO_RX);
+  pio_sm_set_consecutive_pindirs(ics_pio, sm_rx, PIN_PIO_RX, 1, true);
+  pio_sm_init(ics_pio, sm_rx, off_rx, &amp;c_rx);
+  pio_sm_set_enabled(ics_pio, sm_rx, true);
+}
+
+void setup() {
+  pinMode(PIN_KRS_EN, OUTPUT);
+  digitalWrite(PIN_KRS_EN, LOW);
+
+  Serial1.setTX(PIN_KRS_TX);
+  Serial1.setRX(PIN_KRS_RX);
+  Serial1.begin(1250000, SERIAL_8E1); // 偶数パリティ (8E1)
+
+  setupIcsPio8Pin();
+}
+
+void loop() {
+  // KRSライブラリの送受信処理を記述
+}</code></pre>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- =========================================================
+             SECTION 04: PIO＆SM クイックリファレンス
+        ========================================================= -->
+        <section id="reference" class="scroll-mt-20">
+          <div class="border-b-2 border-slate-900 pb-4 mb-6">
+            <div class="font-mono text-xs font-bold tracking-widest text-navy-600 mb-1">SECTION 04 // QUICK REFERENCE</div>
+            <h2 class="text-2xl sm:text-3xl font-bold text-slate-900">04. PIO＆SM クイックリファレンス</h2>
+          </div>
+
+          <!-- 表4.1: .pio主要命令 -->
+          <div class="mb-8 overflow-x-auto">
+            <div class="font-mono text-xs font-bold text-slate-900 uppercase mb-2">TABLE 4.1 : .pio アセンブリ主要命令</div>
+            <table class="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-navy-900 text-white text-left font-mono">
+                  <th class="border border-slate-900 px-3 py-2 w-1/4">命令 / 記法</th>
+                  <th class="border border-slate-900 px-3 py-2 w-3/4">動作・役割</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">.wrap_target / .wrap</td>
+                  <td class="border border-slate-300 px-3 py-2">無限ループの開始・終端位置。末尾から先頭へ <strong>0サイクル</strong> で自動的に戻る。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">jmp pin</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">jmp_pin</code> に指定したGPIOが <code class="font-mono">1 (HIGH)</code> のときだけ指定ラベルへ分岐する。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">set pindirs</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">set_pins</code> の入出力方向を切り替え（<code class="font-mono">0</code>=入力/Hi-Z、<code class="font-mono">1</code>=出力）。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">set pins</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">set_pins</code> の出力レベルを直接指定（<code class="font-mono">0</code>=LOW、<code class="font-mono">1</code>=HIGH）。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">in pins</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">in_pins</code> の先頭ピンから指定ビット数を読み取り、<code class="font-mono">ISR</code> へシフト格納する。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">out pins</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">OSR</code> から指定ビット数を取り出し、<code class="font-mono">out_pins</code> へ出力する。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-bold text-navy-700">mov</td>
+                  <td class="border border-slate-300 px-3 py-2">レジスタ間コピー（例：<code class="font-mono">mov x, isr</code> や、全ビット1を作る <code class="font-mono">mov osr, !null</code>）。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+
+          <!-- 表4.2: C++側 SM関数 -->
+          <div class="overflow-x-auto">
+            <div class="font-mono text-xs font-bold text-slate-900 uppercase mb-2">TABLE 4.2 : C++ (hardware/pio.h) ステートマシン主要関数</div>
+            <table class="w-full border-collapse border border-slate-900 text-xs sm:text-sm">
+              <thead>
+                <tr class="bg-navy-900 text-white text-left font-mono">
+                  <th class="border border-slate-900 px-3 py-2 w-2/5">関数名</th>
+                  <th class="border border-slate-900 px-3 py-2 w-3/5">役割</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">pio_claim_unused_sm()</td>
+                  <td class="border border-slate-300 px-3 py-2">指定したPIOブロック（<code class="font-mono">pio0</code> / <code class="font-mono">pio1</code>）から空いているSM番号（0〜3）を確保する。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">pio_add_program()</td>
+                  <td class="border border-slate-300 px-3 py-2">PIOの命令メモリ（32ワード）にプログラムを配置し、開始オフセットを返す。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">sm_config_set_set_pins()</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">set pins</code> / <code class="font-mono">set pindirs</code> 命令で操作するGPIOの開始番号と本数を設定する。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">sm_config_set_out_pins()</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">out pins</code> 命令で出力するGPIOの開始番号と本数を設定する。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">sm_config_set_in_pins()</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">in pins</code> 命令で読み取るGPIOの基準番号（ベースピン）を設定する。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">sm_config_set_jmp_pin()</td>
+                  <td class="border border-slate-300 px-3 py-2"><code class="font-mono">jmp pin</code> 命令の分岐条件として監視するGPIOピン（1本）を設定する。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">pio_gpio_init()</td>
+                  <td class="border border-slate-300 px-3 py-2">GPIOの制御権を通常のSIOからPIOへ切り替える（PIOから出力するピンには必須）。</td>
+                </tr>
+                <tr class="bg-slate-50">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">pio_sm_init()</td>
+                  <td class="border border-slate-300 px-3 py-2">組み立てた設定構造体と開始オフセットをSMへ適用し、レジスタを初期化する。</td>
+                </tr>
+                <tr class="bg-white">
+                  <td class="border border-slate-300 px-3 py-2 font-mono font-semibold text-navy-700">pio_sm_set_enabled()</td>
+                  <td class="border border-slate-300 px-3 py-2">ステートマシンの実行を開始（<code class="font-mono">true</code>）または停止（<code class="font-mono">false</code>）する。</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- フッター -->
+        <footer class="border-t border-slate-900 pt-6 pb-10 font-mono text-xs text-slate-500 flex flex-col sm:flex-row justify-between gap-2">
+          <div>RP2040 PIO // ICS HALF-DUPLEX EMULATOR SPECIFICATION</div>
+          <div>7-PIN &amp; 8-PIN DUAL-SM ARCHITECTURE</div>
+        </footer>
+
+      </div>
+    </main>
+  </div>
+
+  <script>
+    // =========================================================
+    // 状態管理：ピン構成 (7pin / 8pin) & 信号シミュレーター
+    // =========================================================
+    const simState = {
+      pinMode: '7pin', // '7pin' | '8pin'
+      en: 1,           // 1: 送信(TX), 0: 受信(RX)
+      tx: 1,           // 1: HIGH, 0: LOW
+      servo: 1         // 1: HIGH, 0: LOW (受信時有効)
+    };
+
+    const COLORS = {
+      high: '#0284c7',
+      low:  '#ea580c',
+      hiz:  '#64748b'
+    };
+
+    function setPinMode(mode) {
+      simState.pinMode = mode;
+
+      // モード切替ボタンのスタイル更新
+      const b7 = document.getElementById('mode-btn-7pin');
+      const b8 = document.getElementById('mode-btn-8pin');
+      if (mode === '7pin') {
+        b7.className = 'px-4 py-2 font-mono text-xs font-bold border border-slate-900 bg-navy-900 text-white transition-colors';
+        b8.className = 'px-4 py-2 font-mono text-xs font-bold border border-slate-900 bg-white text-slate-700 hover:bg-slate-200 transition-colors';
+      } else {
+        b8.className = 'px-4 py-2 font-mono text-xs font-bold border border-slate-900 bg-navy-900 text-white transition-colors';
+        b7.className = 'px-4 py-2 font-mono text-xs font-bold border border-slate-900 bg-white text-slate-700 hover:bg-slate-200 transition-colors';
+      }
+
+      // ピン接続表の切り替え
+      const pioCell = document.getElementById('pio-group-cell');
+      const row7 = document.getElementById('row-7pin-sig');
+      const row8Out = document.getElementById('row-8pin-out');
+      const row8In = document.getElementById('row-8pin-in');
+      const tableTitle = document.getElementById('pin-table-title');
+      const svgTitle = document.getElementById('svg-pio-title');
+      const statDirLabel = document.getElementById('stat-dir-label');
+
+      if (mode === '7pin') {
+        pioCell.setAttribute('rowspan', '4');
+        row7.classList.remove('hidden');
+        row8Out.classList.add('hidden');
+        row8In.classList.add('hidden');
+        tableTitle.textContent = 'TABLE 2.1 : 7ピン接続マトリクス（GPIO 9 共有）';
+        svgTitle.textContent = 'RP2040 PIO0 (7ピン構成: GPIO 9 共有)';
+        statDirLabel.textContent = 'GPIO 9 (ICS_SIG) 方向';
+        document.getElementById('svg-group-7pin').classList.remove('hidden');
+        document.getElementById('svg-group-8pin').classList.add('hidden');
+      } else {
+        pioCell.setAttribute('rowspan', '5');
+        row7.classList.add('hidden');
+        row8Out.classList.remove('hidden');
+        row8In.classList.remove('hidden');
+        tableTitle.textContent = 'TABLE 2.1 : 8ピン接続マトリクス（GPIO 9 出力 / GPIO 10 入力 物理分離）';
+        svgTitle.textContent = 'RP2040 PIO0 (8ピン構成: GPIO 9/10 分離)';
+        statDirLabel.textContent = 'GPIO 9 (ICS_OUT) 方向';
+        document.getElementById('svg-group-7pin').classList.add('hidden');
+        document.getElementById('svg-group-8pin').classList.remove('hidden');
+      }
+
+      renderSimulator();
+    }
+
+    function setSimState(key, value) {
+      simState[key] = value;
+      renderSimulator();
+    }
+
+    function updateToggleButtons(btn1Id, btn0Id, val, activeClass1, activeClass0) {
+      const b1 = document.getElementById(btn1Id);
+      const b0 = document.getElementById(btn0Id);
+      if (val === 1) {
+        b1.className = `py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors ${activeClass1}`;
+        b0.className = 'py-2 px-2 font-mono text-xs font-bold border border-slate-300 bg-white text-slate-500 hover:bg-slate-100 transition-colors';
+      } else {
+        b1.className = 'py-2 px-2 font-mono text-xs font-bold border border-slate-300 bg-white text-slate-500 hover:bg-slate-100 transition-colors';
+        b0.className = `py-2 px-2 font-mono text-xs font-bold border border-slate-900 transition-colors ${activeClass0}`;
+      }
+    }
+
+    function renderSimulator() {
+      const { en, tx, servo } = simState;
+
+      // 1. 操作ボタン状態
+      updateToggleButtons('btn-en-1', 'btn-en-0', en, 'bg-navy-900 text-white', 'bg-sig-low text-white');
+      updateToggleButtons('btn-tx-1', 'btn-tx-0', tx, 'bg-sig-high text-white', 'bg-sig-low text-white');
+      updateToggleButtons('btn-srv-1', 'btn-srv-0', servo, 'bg-sig-high text-white', 'bg-sig-low text-white');
+
+      const servoHint = document.getElementById('servo-input-hint');
+      if (en === 0) {
+        servoHint.textContent = 'アクティブ';
+        servoHint.className = 'font-mono text-[10px] px-1 border border-sig-high bg-sky-50 text-sig-high font-bold';
+      } else {
+        servoHint.textContent = 'RX時有効';
+        servoHint.className = 'font-mono text-[10px] px-1 border border-slate-300 text-slate-400';
+      }
+
+      // 2. 信号レベル計算
+      const txColor = tx === 1 ? COLORS.high : COLORS.low;
+      const enColor = en === 1 ? COLORS.high : COLORS.low;
+      const busLevel = en === 1 ? tx : servo;
+      const busColor = busLevel === 1 ? COLORS.high : COLORS.low;
+      const rxLevel = en === 1 ? 1 : servo;
+      const rxColor = rxLevel === 1 ? COLORS.high : COLORS.low;
+
+      // 3. 左ブロック & 共通配線更新
+      document.getElementById('badge-krs-tx').setAttribute('fill', txColor);
+      document.getElementById('txt-krs-tx').textContent = tx === 1 ? 'HIGH' : 'LOW';
+      document.getElementById('badge-krs-en').setAttribute('fill', enColor);
+      document.getElementById('txt-krs-en').textContent = en === 1 ? '1:TX' : '0:RX';
+      document.getElementById('badge-krs-rx').setAttribute('fill', rxColor);
+      document.getElementById('txt-krs-rx').textContent = rxLevel === 1 ? 'HIGH' : 'LOW';
+
+      document.getElementById('wire-tx').setAttribute('stroke', txColor);
+      document.getElementById('arrow-tx').setAttribute('fill', txColor);
+      document.getElementById('wire-tx-sm0').setAttribute('stroke', txColor);
+
+      document.getElementById('wire-en').setAttribute('stroke', enColor);
+      document.getElementById('arrow-en').setAttribute('fill', enColor);
+      document.getElementById('wire-en-sm0').setAttribute('stroke', enColor);
+      document.getElementById('wire-en-sm1').setAttribute('stroke', enColor);
+
+      document.getElementById('wire-rx').setAttribute('stroke', rxColor);
+      document.getElementById('arrow-rx').setAttribute('fill', rxColor);
+      document.getElementById('wire-sm1-rx').setAttribute('stroke', rxColor);
+
+      // 4. SM0 / SM1 状態テキスト更新
+      const sm0Branch = document.getElementById('txt-sm0-branch');
+      const sm0Dir    = document.getElementById('txt-sm0-dir');
+      const sm0Out    = document.getElementById('txt-sm0-out');
+      const sm1Branch = document.getElementById('txt-sm1-branch');
+      const sm1Act    = document.getElementById('txt-sm1-act');
+      const sm1Out    = document.getElementById('txt-sm1-out');
+
+      if (en === 1) {
+        sm0Branch.textContent = 'active_tx (送信駆動)';
+        sm0Branch.setAttribute('fill', COLORS.high);
+        sm0Dir.textContent = 'set pindirs, 1 (OUTPUT)';
+        sm0Out.textContent = tx === 1 ? 'set pins, 1 (HIGH)' : 'set pins, 0 (LOW)';
+        sm0Out.setAttribute('fill', txColor);
+
+        sm1Branch.textContent = 'mask_rx (エコー遮断)';
+        sm1Branch.setAttribute('fill', COLORS.high);
+        sm1Act.textContent = 'out pins, 1 (RX=1固定)';
+        sm1Out.textContent = 'HIGH (アイドル保持)';
+        sm1Out.setAttribute('fill', COLORS.high);
+      } else {
+        sm0Branch.textContent = 'idle (バス解放)';
+        sm0Branch.setAttribute('fill', COLORS.hiz);
+        sm0Dir.textContent = 'set pindirs, 0 (Hi-Z)';
+        sm0Out.textContent = '出力停止 (入力状態)';
+        sm0Out.setAttribute('fill', COLORS.hiz);
+
+        sm1Branch.textContent = 'rx_pass (受信読取)';
+        sm1Branch.setAttribute('fill', COLORS.low);
+        sm1Act.textContent = 'ICS_SIG → RX コピー';
+        sm1Out.textContent = servo === 1 ? 'HIGH (サーボ返信)' : 'LOW (サーボ返信)';
+        sm1Out.setAttribute('fill', rxColor);
+      }
+
+      // 5. 7ピン側配線更新
+      const w7Sm0 = document.getElementById('wire-7p-sm0');
+      const w7Sm1 = document.getElementById('wire-7p-sm1');
+      if (en === 1) {
+        w7Sm0.setAttribute('stroke', txColor);
+        w7Sm0.removeAttribute('stroke-dasharray');
+        w7Sm1.setAttribute('stroke', COLORS.hiz);
+        w7Sm1.setAttribute('stroke-dasharray', '4 3');
+      } else {
+        w7Sm0.setAttribute('stroke', COLORS.hiz);
+        w7Sm0.setAttribute('stroke-dasharray', '5 4');
+        w7Sm1.setAttribute('stroke', rxColor);
+        w7Sm1.removeAttribute('stroke-dasharray');
+      }
+      document.getElementById('wire-7p-bus3v').setAttribute('stroke', busColor);
+
+      // 6. 8ピン側配線更新
+      const w8Sm0In  = document.getElementById('wire-8p-sm0-in');
+      const w8Sm0Ext = document.getElementById('wire-8p-sm0-ext');
+      const w8Sm1Ext = document.getElementById('wire-8p-sm1-ext');
+      const w8Sm1In  = document.getElementById('wire-8p-sm1-in');
+
+      if (en === 1) {
+        w8Sm0In.setAttribute('stroke', txColor);
+        w8Sm0In.removeAttribute('stroke-dasharray');
+        w8Sm0Ext.setAttribute('stroke', txColor);
+        w8Sm0Ext.removeAttribute('stroke-dasharray');
+
+        w8Sm1Ext.setAttribute('stroke', COLORS.hiz);
+        w8Sm1Ext.setAttribute('stroke-dasharray', '4 3');
+        w8Sm1In.setAttribute('stroke', COLORS.hiz);
+        w8Sm1In.setAttribute('stroke-dasharray', '4 3');
+      } else {
+        w8Sm0In.setAttribute('stroke', COLORS.hiz);
+        w8Sm0In.setAttribute('stroke-dasharray', '5 4');
+        w8Sm0Ext.setAttribute('stroke', COLORS.hiz);
+        w8Sm0Ext.setAttribute('stroke-dasharray', '5 4');
+
+        w8Sm1Ext.setAttribute('stroke', rxColor);
+        w8Sm1Ext.removeAttribute('stroke-dasharray');
+        w8Sm1In.setAttribute('stroke', rxColor);
+        w8Sm1In.removeAttribute('stroke-dasharray');
+      }
+      document.getElementById('wire-8p-bus3v').setAttribute('stroke', busColor);
+
+      // 7. 5Vバス & サーボ表示
+      document.getElementById('wire-bus-5v').setAttribute('stroke', busColor);
+      document.getElementById('badge-servo-bus').setAttribute('fill', busColor);
+      if (en === 1) {
+        document.getElementById('txt-servo-bus').textContent = tx === 1 ? 'RX: HIGH' : 'RX: LOW';
+        document.getElementById('txt-servo-mode').textContent = 'ホストから受信中';
+      } else {
+        document.getElementById('txt-servo-bus').textContent = servo === 1 ? 'TX: HIGH' : 'TX: LOW';
+        document.getElementById('txt-servo-mode').textContent = 'サーボから返信中';
+      }
+
+      // 8. 下部ステータスバー
+      document.getElementById('stat-mode').textContent = en === 1 ? 'TX (ホスト送信モード)' : 'RX (サーボ受信モード)';
+      const statDir = document.getElementById('stat-dir');
+      statDir.textContent = en === 1 ? 'OUTPUT (SM0駆動)' : 'INPUT / Hi-Z (解放)';
+      statDir.style.color = en === 1 ? COLORS.high : COLORS.hiz;
+
+      const statBus = document.getElementById('stat-bus');
+      statBus.textContent = busLevel === 1 ? 'HIGH (1)' : 'LOW (0)';
+      statBus.style.color = busColor;
+
+      const statRx = document.getElementById('stat-rx');
+      statRx.textContent = en === 1
+        ? 'HIGH (エコー遮断)'
+        : (rxLevel === 1 ? 'HIGH (パススルー)' : 'LOW (パススルー)');
+      statRx.style.color = rxColor;
+    }
+
+    // =========================================================
+    // コードタブ切替 & ワンクリックコピー
+    // =========================================================
+    let activeCodeTab = 'pio';
+
+    function switchCodeTab(tab) {
+      activeCodeTab = tab;
+      const tabs = ['pio', '7pin', '8pin'];
+      tabs.forEach(t => {
+        const btn = document.getElementById(`tab-btn-${t}`);
+        const panel = document.getElementById(`tab-panel-${t}`);
+        if (t === tab) {
+          btn.className = 'px-4 py-3 font-mono text-xs font-bold border-r border-slate-900 bg-navy-900 text-white transition-colors';
+          panel.classList.remove('hidden');
+        } else {
+          btn.className = 'px-4 py-3 font-mono text-xs font-bold border-r border-slate-900 bg-slate-100 text-slate-700 hover:bg-slate-200 transition-colors';
+          panel.classList.add('hidden');
+        }
+      });
+    }
+
+    function copyActiveCode() {
+      const codeText = document.getElementById(`raw-code-${activeCodeTab}`).innerText;
+      const textarea = document.createElement('textarea');
+      textarea.value = codeText;
+      textarea.style.position = 'fixed';
+      textarea.style.opacity = '0';
+      document.body.appendChild(textarea);
+      textarea.select();
+      try {
+        document.execCommand('copy');
+        const btn = document.getElementById('copy-code-btn');
+        const original = btn.textContent;
+        btn.textContent = 'COPIED!';
+        btn.classList.add('bg-navy-900', 'text-white');
+        setTimeout(() => {
+          btn.textContent = original;
+          btn.classList.remove('bg-navy-900', 'text-white');
+        }, 1500);
+      } catch (err) {
+        console.error('Copy failed:', err);
+      } finally {
+        document.body.removeChild(textarea);
+      }
+    }
+
+    // =========================================================
+    // モバイルメニュー開閉
+    // =========================================================
+    const mobileBtn = document.getElementById('mobile-menu-btn');
+    const mobileMenu = document.getElementById('mobile-menu');
+    mobileBtn.addEventListener('click', () => {
+      mobileMenu.classList.toggle('hidden');
+    });
+    document.querySelectorAll('.mobile-nav-link').forEach(link => {
+      link.addEventListener('click', () => {
+        mobileMenu.classList.add('hidden');
+      });
+    });
+
+    // 初期描画
+    window.addEventListener('DOMContentLoaded', () => {
+      renderSimulator();
+    });
+  </script>
+</body>
+</html>
