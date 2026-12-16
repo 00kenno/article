@@ -1,2 +1,2 @@
-# article-microcontroller
-マイコンに関する記事
+# article
+記事
